@@ -1,0 +1,784 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>Simulasi Jatuh ke Lubang Hitam — Schwarzschild</title>
+<style>
+  :root{
+    --bg:#191919; --surface:rgba(22,22,22,0.62); --raised:#383836;
+    --text:#FFFFFF; --text2:rgba(255,255,255,0.65); --border:rgba(255,255,255,0.20);
+    --accent:#5E9FE8; --orange:#DE9255; --red:#E97366; --green:#72BC8F;
+  }
+  *{box-sizing:border-box; margin:0; padding:0;}
+  html,body{width:100%;height:100%;overflow:hidden;background:#000;
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    color:var(--text);}
+  #c{position:fixed;inset:0;width:100%;height:100%;display:block;cursor:grab;touch-action:none;}
+  #c.dragging{cursor:grabbing;}
+
+  .panel{background:var(--surface);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);
+    border:1px solid var(--border);border-radius:12px;}
+
+  /* HUD kiri atas */
+  #hud{position:fixed;top:16px;left:16px;padding:14px 16px;min-width:264px;user-select:none;pointer-events:none;}
+  #hud h1{font-size:13px;font-weight:600;letter-spacing:.02em;margin-bottom:10px;color:var(--text);}
+  #hud h1 span{color:var(--text2);font-weight:400;}
+  .row{display:flex;justify-content:space-between;gap:16px;font-size:13px;line-height:1.7;}
+  .row .k{color:var(--text2);}
+  .row .v{font-variant-numeric:tabular-nums;font-weight:500;}
+  .v.warn{color:var(--orange);}
+  .v.danger{color:var(--red);}
+  .v.up{color:var(--accent);}
+  .sep{height:1px;background:var(--border);margin:10px 0 8px;}
+  #dilbar{height:4px;border-radius:2px;background:rgba(255,255,255,0.12);margin-top:10px;overflow:hidden;}
+  #dilfill{height:100%;width:0%;background:linear-gradient(90deg,var(--accent),var(--red));border-radius:2px;}
+
+  /* Metronom perbandingan detak */
+  #beat{margin-top:10px;}
+  #beatCap{font-size:11px;color:var(--text2);margin-bottom:7px;line-height:1.4;}
+  .bl{display:flex;align-items:center;gap:8px;font-size:11.5px;color:var(--text2);height:16px;}
+  .bl .dot{width:9px;height:9px;border-radius:50%;background:#fff;opacity:.14;flex:none;}
+  .bl .dot.sky{background:var(--accent);}
+
+  /* Petunjuk */
+  #hint{position:fixed;top:16px;left:50%;transform:translateX(-50%);padding:8px 16px;font-size:13px;
+    color:var(--text2);transition:opacity 1s;pointer-events:none;white-space:normal;text-align:center;
+    max-width:min(92vw,720px);line-height:1.5;}
+
+  /* Kontrol bawah */
+  #controls{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);display:flex;align-items:center;
+    gap:12px;padding:10px 14px;flex-wrap:wrap;justify-content:center;max-width:calc(100vw - 24px);}
+  #controls button{min-height:34px;padding:6px 14px;border-radius:8px;border:1px solid var(--border);
+    background:transparent;color:var(--text);font-size:13px;cursor:pointer;}
+  #controls button:hover{background:var(--raised);}
+  #btnDrop{background:var(--accent);border-color:transparent;color:#fff;font-weight:600;}
+  #btnDrop:hover{background:#4E8FD8;}
+  #btnDrop:disabled{background:var(--raised);color:var(--text2);font-weight:400;cursor:default;}
+  #controls label{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--text2);white-space:nowrap;}
+  #controls input[type=range]{width:90px;accent-color:var(--accent);}
+  #controls select{background:transparent;color:var(--text);border:1px solid var(--border);border-radius:8px;
+    padding:6px 8px;font-size:12px;}
+  #controls select option{background:#202020;}
+  .val{font-variant-numeric:tabular-nums;color:var(--text);min-width:42px;display:inline-block;}
+
+  /* Overlay horizon/singularitas */
+  #overlay{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;
+    background:rgba(0,0,0,0.45);opacity:0;pointer-events:none;transition:opacity 1.2s;}
+  #overlay.show{opacity:1;pointer-events:auto;}
+  #overlayCard{max-width:480px;margin:16px;padding:32px;text-align:center;}
+  #overlayCard .big{font-size:34px;margin-bottom:12px;}
+  #overlayCard h2{font-size:19px;font-weight:600;margin-bottom:12px;}
+  #overlayCard p{font-size:14px;line-height:1.6;color:var(--text2);margin-bottom:8px;}
+  #overlayCard .num{color:var(--text);font-variant-numeric:tabular-nums;font-weight:600;}
+  #overlayCard button{margin-top:16px;min-height:44px;padding:10px 24px;border-radius:8px;
+    border:1px solid var(--border);background:var(--accent);border-color:transparent;color:#fff;
+    font-size:14px;font-weight:600;cursor:pointer;}
+
+  /* Panel info fisika */
+  #infoPanel{position:fixed;top:16px;right:16px;width:352px;max-width:calc(100vw - 32px);
+    max-height:calc(100vh - 96px);overflow-y:auto;padding:18px 20px;display:none;z-index:6;}
+  #infoPanel.show{display:block;}
+  #infoPanel h2{font-size:14px;font-weight:600;margin-bottom:10px;}
+  #infoPanel h3{font-size:12px;font-weight:600;margin:14px 0 6px;color:var(--accent);text-transform:uppercase;letter-spacing:.05em;}
+  #infoPanel p,#infoPanel li{font-size:12.5px;line-height:1.55;color:var(--text2);}
+  #infoPanel ul{padding-left:18px;display:flex;flex-direction:column;gap:4px;}
+  #infoPanel code{font-family:Menlo,Consolas,monospace;font-size:11.5px;color:var(--text);}
+  #btnInfo{position:fixed;top:16px;right:16px;width:34px;height:34px;border-radius:8px;
+    border:1px solid var(--border);background:var(--surface);backdrop-filter:blur(12px);
+    color:var(--text);font-size:15px;cursor:pointer;z-index:5;}
+  #closeInfo{float:right;background:none;border:none;color:var(--text2);font-size:16px;cursor:pointer;padding:0 0 8px 8px;}
+
+  #nogl{position:fixed;inset:0;display:none;align-items:center;justify-content:center;text-align:center;
+    padding:24px;font-size:14px;color:var(--text2);line-height:1.6;}
+
+  @media (max-width:640px){
+    #hud{min-width:216px;padding:10px 12px;}
+    .row{font-size:12px;}
+    .row.opt{display:none;}
+    #hint{font-size:12px;top:auto;bottom:88px;}
+    #controls{gap:8px;padding:8px 10px;}
+    #controls label.opt{display:none;}
+  }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="nogl"><div>Perangkat ini tidak mendukung WebGL2,<br>yang dibutuhkan untuk menghitung geodesik cahaya secara real-time.</div></div>
+
+<div id="hud" class="panel">
+  <h1>Jatuh ke Lubang Hitam <span>· Schwarzschild</span></h1>
+  <div class="row"><span class="k">Jarak dari pusat</span><span class="v" id="stR">—</span></div>
+  <div class="row"><span class="k">Kecepatan jatuh</span><span class="v" id="stV">—</span></div>
+  <div class="row"><span class="k">Dilatasi waktu dt/dτ</span><span class="v" id="stD">—</span></div>
+  <div class="sep"></div>
+  <div class="row"><span class="k">Laju langit — arah pandang</span><span class="v" id="stGv">—</span></div>
+  <div class="row opt"><span class="k">Rentang terlihat</span><span class="v" id="stG">—</span></div>
+  <div class="row"><span class="k">Bayangan menutupi</span><span class="v" id="stSh">—</span></div>
+  <div id="beat">
+    <div id="beatCap">Perbandingan detak (rasio nyata)</div>
+    <div class="bl"><span class="dot" id="dotYou"></span><span>jam tanganmu</span></div>
+    <div class="bl"><span class="dot sky" id="dotSky"></span><span>jam bintang yang kamu lihat</span></div>
+  </div>
+  <div class="sep"></div>
+  <div class="row"><span class="k">Waktumu τ</span><span class="v" id="stTau">—</span></div>
+  <div class="row opt"><span class="k">Waktu pengamat jauh t</span><span class="v" id="stT">—</span></div>
+  <div id="dilbar"><div id="dilfill"></div></div>
+</div>
+
+<div id="hint" class="panel">🖱️ Geser kursor untuk melihat sekeliling 360°</div>
+
+<div id="controls" class="panel">
+  <button id="btnPause" title="Jeda">⏸ Jeda</button>
+  <button id="btnLook" title="Bandingkan arah jatuh vs arah belakang">🔭 Balik pandangan</button>
+  <label>Kecepatan <input type="range" id="speed" min="0" max="3" step="0.01" value="1.4771"><span class="val" id="speedVal">×30</span></label>
+  <label class="opt">Jarak awal <input type="range" id="startR" min="4" max="30" step="1" value="14"><span class="val" id="startRVal">14 rₛ</span></label>
+  <select id="mode" title="Jatuh bebas: kamu jatuh apa adanya, efek gravitasi + Doppler bercampur. Roket: mesin menurunkanmu pelan-pelan lalu menahanmu melayang tepat di luar horizon, jadi Doppler nol dan yang tersisa dilatasi waktu gravitasi murni.">
+    <option value="fall" selected>Mode: Jatuh bebas</option>
+    <option value="hover">Mode: Roket menahan (turun pelan)</option>
+  </select>
+  <button id="btnDrop" style="display:none" title="Matikan mesin roket, mulai jatuh bebas dari keadaan diam">🚀 Lepaskan roket</button>
+  <select id="quality" title="Super: supersampling di atas resolusi layar + 2 lapisan bintang redup tambahan + spike difraksi. Paling detail, paling berat.">
+    <option value="low">Kualitas: Rendah</option>
+    <option value="med" selected>Kualitas: Sedang</option>
+    <option value="high">Kualitas: Tinggi</option>
+    <option value="super">Kualitas: Super ✨</option>
+  </select>
+  <button id="btnRestart">🔁 Ulangi</button>
+</div>
+
+<button id="btnInfo" title="Fisika di balik simulasi">ℹ️</button>
+<div id="infoPanel" class="panel">
+  <button id="closeInfo">✕</button>
+  <h2>Fisika di balik simulasi</h2>
+  <p>Kamu adalah pengamat <b>jatuh bebas radial</b> dari tak hingga (pengamat “hujan”, E = 1) menuju lubang hitam Schwarzschild tak berotasi bermassa Sagittarius A* (≈4,3 juta M☉, 1 rₛ/c ≈ 42 detik).</p>
+  <h3>Dihitung eksak</h3>
+  <ul>
+    <li><b>Lintasan cahaya</b>: geodesik nol metrik Schwarzschild, diintegrasikan numerik per piksel (RK4). Lensa gravitasi, bayangan lubang hitam, dan cincin foton (r = 1,5 rₛ) muncul dengan sendirinya — bukan efek visual buatan.</li>
+    <li><b>Aberasi relativistik</b>: arah pandang ditransformasikan lewat tetrad pengamat hujan (koordinat Painlevé–Gullstrand).</li>
+    <li><b>Pergeseran frekuensi</b> (Doppler + gravitasi sekaligus): <code>g = 1/(γ√f·(1 + β cosθ))</code>. Warna bintang digeser sebagai benda hitam (T → gT) dan kecerahannya di-boost relativistik ∝ g⁴.</li>
+    <li><b>Trayektori &amp; jam</b>: <code>r(τ) = (r₀^{3/2} − (3/2)√rₛ·τ)^{2/3}</code>, v = √(rₛ/r)·c, dan waktu koordinat dihitung dari bentuk tertutup eksak <code>t(r) = −[⅔r^{3/2} + 2√r + ln((√r−1)/(√r+1))]</code> — tanpa galat akumulasi.</li>
+  </ul>
+  <h3>Cara kami membuat dilatasi waktu terlihat</h3>
+  <p><b>1. Langitnya adalah kumpulan jam.</b> Sebagian bintang berdenyut tajam seperti <i>pulsar</i>, sebagian berubah terang–redup halus seperti <i>Cepheid</i> (ikut memanas saat terang, jadi warnanya bergeser), dan banyak yang berupa <b>bintang ganda</b> yang saling mengorbit sehingga posisinya benar-benar bergerak melingkar. Periodenya tersebar lebih dari satu dekade supaya selalu ada yang berdetak pada laju yang enak dilihat.</p>
+  <p><b>2. Fasenya dihitung lewat waktu tunda cahaya, bukan perkiraan.</b> Untuk setiap piksel kami ikut mengintegrasikan waktu koordinat yang dibutuhkan foton itu untuk sampai kepadamu, <code>Δt = E∫dλ/f</code>, lalu fase jam bintang dievaluasi pada saat pemancaran <code>t_pancar = t_kamu − Δt</code>. Karena fase gelombang bersifat kekal sepanjang geodesik, laju yang kamu <i>lihat</i> otomatis sama persis dengan faktor <code>g</code> — lengkap dengan <b>tundaan Shapiro</b> dan efek keren ini: citra lensa dari bintang yang sama berdenyut <b>tidak sefase</b> dengan citra utamanya, karena cahayanya menempuh jalan memutar yang lebih lama.</p>
+  <p><b>3. Metronom di HUD.</b> Titik putih berdetak mengikuti jam tanganmu, titik biru mengikuti jam bintang di arah yang sedang kamu pandang. Rasio keduanya adalah nilai fisis sesungguhnya.</p>
+  <h3>Apa yang harus kamu perhatikan</h3>
+  <p>Untuk pengamat <i>jatuh bebas</i>, arah belakang (menjauh dari lubang) melambat menuju tepat <b>×½</b> di horizon — hasil klasik. Di arah samping, blueshift gravitasi persis dibatalkan redshift Doppler transversal (<code>g = 1</code>). Percepatan terbesar ada tepat di <b>tepi bayangan</b>: di sana <code>g</code> naik menuju <b>×3,87</b> saat menyentuh horizon, dan seluruh langit depan terkompresi lensa menjadi cincin tipis yang berkedip &amp; berputar paling gila. Jadi: tekan <b>Balik pandangan</b> bolak-balik dan bandingkan cincin itu dengan langit di belakangmu — bintang ganda yang sama-sama berputar akan terlihat berbeda laju hampir 8×.</p>
+  <p>Di <b>mode roket</b>, mesin menurunkanmu pelan-pelan dari jarak awal lalu menahanmu melayang di r = 1,001 rₛ. Karena kecepatanmu nol, tidak ada Doppler sama sekali: seluruh langit dipercepat <b>seragam ke segala arah</b>, <code>dt/dτ = 1/√(1 − rₛ/r)</code>, sampai ×31,6 di titik tahan itu. Ini demo paling murni untuk dilatasi waktu gravitasi. Tombol <b>Lepaskan roket</b> mematikan mesin dan menjatuhkanmu dari keadaan diam dengan solusi sikloid eksak.</p>
+  <p>Efek samping yang sering dikira bug: makin dekat horizon, <b>kerucut lolos</b> cahaya makin menyempit. Saat melayang di 1,02 rₛ, seluruh alam semesta terkumpul jadi lingkaran <b>⌀38°</b> tepat di atas kepalamu dan <b>97% langitmu hitam</b> — cincin-cincin rapat di tepi lingkaran itu adalah citra lensa dari langit yang sama, berulang tak hingga kali. Baris <i>Bayangan menutupi</i> di HUD menunjukkan angkanya real-time.</p>
+  <h3>Penyederhanaan yang jujur</h3>
+  <ul>
+    <li>Periode asli bintang variabel adalah harian sampai tahunan — di sini dipercepat drastis agar terlihat. <b>Perbandingan laju antararah tetap eksak.</b></li>
+    <li><b>Eksposur dikompresi.</b> Penguatan kecerahan relativistik sesungguhnya ∝ g⁴ — di dekat horizon itu membuat tepi bayangan putih total dan langit belakang gelap total. Di sini ditampilkan ∝ g^1,8, seperti kamera HDR, supaya detail kedua arah tetap terbaca. Arah, warna, dan <i>laju</i>-nya tetap eksak.</li>
+    <li>Peta bintang &amp; Bimasakti bersifat prosedural (bukan katalog nyata).</li>
+    <li>Integrasi numerik ratusan langkah per piksel (galat kecil, bukan nol).</li>
+    <li>Tanpa rotasi (Schwarzschild, bukan Kerr) dan tanpa cakram akresi.</li>
+    <li>Simulasi otomatis melambat mendekati horizon supaya fase paling dramatis tidak lewat dalam sekejap.</li>
+    <li>Di ambang horizon simulasi menahan diri <b>5 detik</b>: posisi dibekukan sementara jam terus berjalan. Ini murni sinematik — menahan diri di sana butuh dorongan tak hingga.</li>
+  </ul>
+</div>
+
+<div id="overlay"><div id="overlayCard" class="panel">
+  <div class="big" id="ovIcon">🕳️</div>
+  <h2 id="ovTitle">Kamu melewati horizon peristiwa</h2>
+  <p id="ovBody"></p>
+  <p id="ovCount"></p>
+  <button id="ovBtn">🔁 Ulangi simulasi</button>
+</div></div>
+
+<script>
+"use strict";
+const VS = `#version 300 es
+void main(){
+  vec2 p = vec2(float((gl_VertexID<<1)&2), float(gl_VertexID&2));
+  gl_Position = vec4(p*2.0-1.0, 0.0, 1.0);
+}`;
+
+const FS = `#version 300 es
+precision highp float;
+uniform vec2 uRes;
+uniform float uCamR;
+uniform float uBeta;
+uniform float uExpo;
+uniform float uYaw;
+uniform float uPitch;
+uniform float uTC;     // waktu koordinat pengamat, dibungkus modulo TWRAP
+uniform float uFade;
+uniform int uMaxSteps;
+uniform float uDetail;   // 1.0 = mode Super: lapisan bintang ekstra + spike difraksi
+out vec4 outColor;
+
+const float ESC_R = 70.0;
+const float TAU2  = 6.28318530718;
+const float TWRAP = 3.0;   // periode dasar jam bintang (rs/c)
+
+float hash12(vec2 p){
+  vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+  p3 += dot(p3, p3.yzx + 33.33);
+  return fract((p3.x + p3.y) * p3.z);
+}
+vec3 hash33(vec3 p3){
+  p3 = fract(p3 * vec3(0.1031, 0.1030, 0.0973));
+  p3 += dot(p3, p3.yxz + 33.33);
+  return fract((p3.xxy + p3.yxx) * p3.zyx);
+}
+float hash13(vec3 p3){
+  p3 = fract(p3 * 0.1031);
+  p3 += dot(p3, p3.zyx + 31.32);
+  return fract((p3.x + p3.y) * p3.z);
+}
+float vnoise(vec3 p){
+  vec3 i = floor(p); vec3 f = fract(p);
+  vec3 u = f * f * (3.0 - 2.0 * f);
+  return mix(
+    mix(mix(hash13(i), hash13(i + vec3(1.0,0.0,0.0)), u.x),
+        mix(hash13(i + vec3(0.0,1.0,0.0)), hash13(i + vec3(1.0,1.0,0.0)), u.x), u.y),
+    mix(mix(hash13(i + vec3(0.0,0.0,1.0)), hash13(i + vec3(1.0,0.0,1.0)), u.x),
+        mix(hash13(i + vec3(0.0,1.0,1.0)), hash13(i + vec3(1.0,1.0,1.0)), u.x), u.y),
+    u.z);
+}
+float fbm(vec3 p){
+  float a = 0.5; float s = 0.0;
+  for(int i = 0; i < 4; i++){ s += a * vnoise(p); p *= 2.03; a *= 0.5; }
+  return s;
+}
+vec3 blackbody(float t){
+  float T = clamp(t, 1000.0, 40000.0) / 100.0;
+  float r; float g; float b;
+  if(T <= 66.0){ r = 1.0; g = clamp(0.39008157 * log(T) - 0.63184144, 0.0, 1.0); }
+  else { r = clamp(1.29293618 * pow(T - 60.0, -0.1332047), 0.0, 1.0);
+         g = clamp(1.12989086 * pow(T - 60.0, -0.0755148), 0.0, 1.0); }
+  if(T >= 66.0) b = 1.0;
+  else if(T <= 19.0) b = 0.0;
+  else b = clamp(0.54320678 * log(T - 10.0) - 1.19625408, 0.0, 1.0);
+  return vec3(r, g, b);
+}
+
+// ---- Lapisan bintang: tiap bintang adalah sebuah JAM ----
+// ts = waktu pancar (waktu koordinat saat cahaya ini meninggalkan bintang)
+vec3 starLayer(vec3 w, float n, float seed, float dens, float boost, float g, float ts, float pxA){
+  vec3 p = w * n;
+  vec3 cell = floor(p);
+  float px = clamp(pxA * n, 0.0015, 1.5);
+  float sig = max((uDetail > 0.5 ? 0.52 : 0.62) * px, 0.0062);
+  float inv2s = 0.5 / (sig * sig);
+  // Kekekalan kecerahan permukaan: di daerah lensa kuat seluruh langit ditekan
+  // jadi cincin tipis, jadi tiap bintang harus diredupkan oleh magnifikasi mu
+  // (kalau tidak, tepi bayangan meledak jadi putih polos).
+  float pxRef = 3.4 * n / uRes.y;
+  float mu = clamp((pxRef * pxRef) / (px * px), 0.075, 1.0);
+  vec3 acc = vec3(0.0);
+  for(int dz = -1; dz <= 1; dz++)
+  for(int dy = -1; dy <= 1; dy++)
+  for(int dx = -1; dx <= 1; dx++){
+    vec3 c = cell + vec3(float(dx), float(dy), float(dz));
+    float sel = hash13(c * 1.37 + seed * 2.17);
+    if(sel > dens) continue;
+    vec3 h  = hash33(c + seed);
+    vec3 hb = hash33(c * 1.91 + seed + 17.0);
+
+    // frekuensi = kelipatan bulat dari 1/TWRAP -> fase tetap presisi selamanya
+    float k  = floor(1.0 + 8.0 * hb.x * hb.x);
+    float ph = fract(ts * k / TWRAP + h.x);
+    float s  = 0.5 + 0.5 * cos(TAU2 * ph);
+
+    float bmod = 1.0, tmod = 1.0;
+    if(hb.y > 0.70){            // pulsar / suar: kilatan tajam
+      float fl = s * s; fl = fl * fl; fl = fl * fl;   // s^8
+      bmod = 0.07 + 2.70 * fl;
+      tmod = 1.0 + 0.30 * fl;
+    } else if(hb.y > 0.30){     // variabel tipe Cepheid: halus, ikut memanas
+      bmod = 0.30 + 1.25 * s;
+      tmod = 0.90 + 0.26 * s;
+    }
+
+    // Bintang tunggal DIAM. Bintang sungguhan tidak bergeser dalam hitungan detik,
+    // dan versi lama memakai dua vektor acak yang sering hampir sejajar sehingga
+    // "orbit"-nya gepeng jadi garis -> bintang menyapu dan tampak seperti coretan.
+    // Sekarang: hanya pasangan biner yang berputar, pada basis singgung ortonormal,
+    // dengan pisahan terkunci ~2,6 piksel sehingga tak pernah menyapu layar.
+    float bin = step(0.60, fract(hb.z * 7.31 + h.z));   // ~40% bintang ganda
+    vec3 base = c + 0.15 + 0.7 * h;
+    vec3 bdir = normalize(base);
+    float sgn = bdir.z >= 0.0 ? 1.0 : -1.0;             // basis singgung tanpa singularitas
+    float ta  = -1.0 / (sgn + bdir.z);
+    float tb  = bdir.x * bdir.y * ta;
+    vec3 e1 = vec3(1.0 + sgn * bdir.x * bdir.x * ta, sgn * tb, -sgn * bdir.x);
+    vec3 e2 = vec3(tb, sgn + bdir.y * bdir.y * ta, -bdir.y);
+    float oa = TAU2 * h.z;                              // inklinasi orbit acak
+    vec3 o1 = e1 * cos(oa) + e2 * sin(oa);
+    vec3 o2 = e2 * cos(oa) - e1 * sin(oa);
+    float ko  = floor(1.0 + 2.0 * hb.z * hb.z);         // periode 1..3 satuan langit
+    float ang = TAU2 * fract(ts * ko / TWRAP + h.y);
+    float sep = bin * min(2.6 * px, 0.02 * n);
+    vec3 offv = sep * (o1 * cos(ang) + o2 * (0.45 + 0.55 * hb.x) * sin(ang));
+
+    float T = 2500.0 * exp(2.9 * pow(h.z, 1.25));
+    float b = boost * mu * (0.035 + 1.05 * pow(hash13(c + seed + 11.0), 6.5)) * bmod;
+    vec3 col = blackbody(T * tmod * g);
+
+    vec3 sa = normalize(base + offv) * n;
+    vec3 da = p - sa;
+    float qa = dot(da, da) * inv2s;
+    float sh = exp(-qa) + 0.030 / (1.0 + 0.12 * qa * qa);
+    if(uDetail > 0.5 && b > 0.45){                      // spike difraksi bintang terang
+      float x1 = dot(da, e1), x2 = dot(da, e2);
+      float sw = 0.85 * sig, sl = 7.0 * sig;
+      sh += 0.05 * (exp(-abs(x1) / sl - (x2 * x2) / (sw * sw))
+                  + exp(-abs(x2) / sl - (x1 * x1) / (sw * sw)));
+    }
+    acc += b * sh * col;
+
+    if(bin > 0.5){            // pendamping bintang ganda, lebih merah & redup
+      vec3 sb = normalize(base - offv * 0.85) * n;
+      float qb = length(p - sb); qb = qb * qb * inv2s;
+      acc += b * 0.55 * (exp(-qb) + 0.030 / (1.0 + 0.12 * qb * qb)) * blackbody(T * 0.72 * tmod * g);
+    }
+  }
+  return acc;
+}
+
+vec3 sky(vec3 w, float g, float ts, float pxA){
+  vec3 c = vec3(0.0);
+  c += starLayer(w,  7.0,  3.1, 0.14, 1.70, g, ts, pxA);
+  c += starLayer(w, 15.0,  7.7, 0.16, 0.85, g, ts, pxA);
+  c += starLayer(w, 31.0, 13.3, 0.17, 0.42, g, ts, pxA);
+  if(uDetail > 0.5){        // Super: dua lapisan bintang redup tambahan (~30 ribu bintang)
+    c += starLayer(w,  63.0, 21.7, 0.17, 0.24, g, ts, pxA);
+    c += starLayer(w, 121.0, 33.9, 0.15, 0.13, g, ts, pxA);
+  }
+
+  // Bimasakti + gugus inti galaksi (kita memang berada di pusat galaksi)
+  vec3 bn = normalize(vec3(0.25, 0.95, 0.18));
+  float bd = dot(w, bn);
+  float band = exp(-bd * bd * 34.0);
+  float n1 = fbm(w * 5.0);
+  float n2 = fbm(w * 13.0 + 7.3);
+  float lane = smoothstep(0.30, 0.60, fbm(w * 8.5 + 3.7));    // pita debu gelap
+  float mw = band * (0.10 + 0.90 * n1 * n1 * n1) * mix(0.12, 1.0, lane);
+  vec3 gc = normalize(vec3(0.86, 0.42, -0.28));
+  float bulge = exp(-(1.0 - clamp(dot(w, gc), -1.0, 1.0)) * 26.0) * mix(0.25, 1.0, lane);
+  vec3 mwc = mix(vec3(1.00, 0.80, 0.58), vec3(0.60, 0.72, 1.0), n2) * (mw * 0.024);
+  mwc += vec3(1.0, 0.83, 0.62) * bulge * 0.030;
+  // butiran bintang tak terpisah di dalam pita
+  mwc *= 0.70 + 0.65 * fbm(w * 78.0);
+  vec3 tint = blackbody(5200.0 * g) / max(blackbody(5200.0), vec3(1e-3));
+  c += mwc * tint;
+
+  float gb = clamp(pow(g, 1.8) * uExpo, 0.0, 300.0);
+  return c * gb;
+}
+
+vec3 geoAcc(vec3 x, float h2){
+  float r2 = dot(x, x);
+  return -1.5 * h2 * x / (r2 * r2 * sqrt(r2));
+}
+vec3 tonemap(vec3 x){
+  x *= 1.55;
+  return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0);
+}
+
+void main(){
+  vec2 frag = (gl_FragCoord.xy - 0.5 * uRes) / uRes.y;
+  float r0 = uCamR;
+  float cy = cos(uYaw); float sy = sin(uYaw);
+  float cp = cos(uPitch); float sp = sin(uPitch);
+  vec3 fw = vec3(cp * sy, cp * cy, sp);
+  vec3 upw = vec3(0.0, 0.0, 1.0);
+  vec3 right = normalize(cross(fw, upw));
+  vec3 upv = cross(right, fw);
+  float tanH = 0.7673;
+  vec3 d = normalize(fw + right * (frag.x * 2.0 * tanH) + upv * (frag.y * 2.0 * tanH));
+
+  // Tetrad pengamat umum: statis + boost radial beta (jatuh bebas: beta = sqrt(rs/r))
+  float f = 1.0 - 1.0 / r0;
+  float bet = clamp(uBeta, 0.0, 0.99999);
+  float gam = inversesqrt(max(1.0 - bet * bet, 1e-8));
+  float A = gam * sqrt(max(f, 1e-8));
+  float dr = d.z;
+  vec3 dperp = d - dr * vec3(0.0, 0.0, 1.0);
+  vec3 x = vec3(0.0, 0.0, r0);
+  vec3 v = (A * (dr + bet)) * vec3(0.0, 0.0, 1.0) + dperp;
+  float E = A * (1.0 + bet * dr);           // energi foton di tak hingga
+  float g = clamp(1.0 / max(E, 1e-4), 0.02, 60.0);
+  vec3 xv = cross(x, v);
+  float h2 = dot(xv, xv);
+
+  bool escaped = false;
+  float S = 0.0, invFp = 0.0, dlp = 0.0;    // S = integral dlambda/f  ->  dt = E*S
+  for(int i = 0; i < 900; i++){
+    if(i >= uMaxSteps) break;
+    float r2 = dot(x, x);
+    if(r2 < 1.0) break;
+    float rr = sqrt(r2);
+    float invF = 1.0 / max(1.0 - 1.0 / rr, 2e-3);
+    if(i > 0) S += 0.5 * dlp * (invFp + invF);        // trapesium: waktu tempuh cahaya
+    if(rr > ESC_R && dot(x, v) > 0.0){ escaped = true; break; }
+    float dl = clamp(0.08 * (rr - 0.7), 0.02, 2.5) / max(length(v), 1e-4);
+    vec3 k1x = v;                 vec3 k1v = geoAcc(x, h2);
+    vec3 k2x = v + 0.5*dl*k1v;    vec3 k2v = geoAcc(x + 0.5*dl*k1x, h2);
+    vec3 k3x = v + 0.5*dl*k2v;    vec3 k3v = geoAcc(x + 0.5*dl*k2x, h2);
+    vec3 k4x = v + dl*k3v;        vec3 k4v = geoAcc(x + dl*k3x, h2);
+    x += dl * (k1x + 2.0*k2x + 2.0*k3x + k4x) / 6.0;
+    v += dl * (k1v + 2.0*k2v + 2.0*k3v + k4v) / 6.0;
+    invFp = invF; dlp = dl;
+  }
+
+  vec3 wdir = normalize(v);
+  float pxA = length(fwidth(wdir));   // dipanggil di luar cabang: turunan terdefinisi
+  vec3 col = vec3(0.0);
+  if(escaped){
+    // waktu pancar = waktu koordinatmu dikurangi waktu tempuh cahaya sepanjang geodesik ini
+    float tSky = uTC - E * S;
+    col = sky(wdir, g, tSky, pxA);
+  }
+  col = tonemap(col);
+  col = pow(col, vec3(0.4545));
+  float dith = (hash12(gl_FragCoord.xy) - 0.5) / 255.0;
+  outColor = vec4(max(col + dith, 0.0) * uFade, 1.0);
+}`;
+
+// ---------- WebGL setup ----------
+const canvas = document.getElementById("c");
+const gl = canvas.getContext("webgl2", {antialias:false, alpha:false});
+if(!gl){ document.getElementById("nogl").style.display = "flex"; }
+
+let prog = null, uni = {};
+if(gl){
+  function sh(type, src){
+    const s = gl.createShader(type);
+    gl.shaderSource(s, src); gl.compileShader(s);
+    if(!gl.getShaderParameter(s, gl.COMPILE_STATUS)) console.error(gl.getShaderInfoLog(s));
+    return s;
+  }
+  prog = gl.createProgram();
+  gl.attachShader(prog, sh(gl.VERTEX_SHADER, VS));
+  gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, FS));
+  gl.linkProgram(prog);
+  if(!gl.getProgramParameter(prog, gl.LINK_STATUS)) console.error(gl.getProgramInfoLog(prog));
+  gl.useProgram(prog);
+  ["uRes","uCamR","uBeta","uExpo","uYaw","uPitch","uTC","uFade","uMaxSteps","uDetail"]
+    .forEach(n => uni[n] = gl.getUniformLocation(prog, n));
+}
+
+// ---------- Kualitas ----------
+const QUAL = {
+  low:  {steps:240, scale:0.5},
+  med:  {steps:420, scale:0.7},
+  high: {steps:700, scale:0.9},
+  super:{steps:900, scale:1.3, detail:1, budget:6.0e6}   // supersampling + bintang ekstra
+};
+let quality = QUAL.med;
+function resize(){
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  let w = Math.max(2, Math.round(canvas.clientWidth  * dpr * quality.scale));
+  let h = Math.max(2, Math.round(canvas.clientHeight * dpr * quality.scale));
+  // Mode Super merender di atas resolusi layar (supersampling) lalu dikecilkan
+  // browser -> bintang jadi tajam & bebas jaggies. Batasi total piksel supaya
+  // layar besar tidak membeku.
+  if(quality.budget){
+    const over = (w * h) / quality.budget;
+    if(over > 1){ const f = Math.sqrt(over); w = Math.max(2, Math.round(w / f)); h = Math.max(2, Math.round(h / f)); }
+  }
+  canvas.width = w; canvas.height = h;
+  if(gl) gl.viewport(0, 0, canvas.width, canvas.height);
+}
+window.addEventListener("resize", resize);
+
+// ---------- Fisika (unit geometris: rs = 1, c = 1) ----------
+const RS_SEC = 42.2;          // 1 rs/c dalam detik untuk Sgr A* (4,3 juta Msun)
+const TWRAP  = 3.0;           // harus sama dengan konstanta di shader
+let r0 = 14;
+let tau = 0, tcoord = 0, r = r0;
+let state = "falling";        // falling | brink | crossed | end
+let brinkT = 0;               // detik nyata yang sudah berjalan dalam jeda ambang
+let fade = 1, paused = false, speed = 30;
+let mode = "fall";            // fall = jatuh bebas dari tak hingga | hover = roket statis
+let released = false;
+let Rrel = 0, eta = 0, tauRel = 0, tauSingRel = 0;
+const HOVER_MIN = 1e-3;       // roket menahan di r = 1,001 rs (dilatasi ~x31,6)
+// Jeda sinematik tepat di ambang horizon. BRINK_R sengaja < 1,0005 supaya HUD
+// menampilkan dt/dtau dan jam pengamat jauh sebagai tak hingga selama jeda.
+const BRINK_R    = 1.0004;
+const BRINK_HOLD = 5.0;       // detik nyata
+const BRINK_SKY  = 1.2;       // satuan waktu-langit per detik nyata selama jeda
+let tauSing = Math.pow(r0, 1.5) / 1.5;
+let FC0 = 0;
+
+function rOfTau(t){ const a = Math.pow(r0, 1.5) - 1.5 * t; return a > 0 ? Math.pow(a, 2/3) : 0; }
+// bentuk tertutup eksak waktu koordinat untuk pengamat hujan: t = FC(r0) - FC(r)
+function FC(rr){
+  const s = Math.sqrt(rr);
+  return (2/3) * rr * s + 2 * s + Math.log(Math.abs((s - 1) / (s + 1)));
+}
+function currentBeta(rr){
+  if(mode === "fall") return Math.min(0.99999, Math.sqrt(1/rr));
+  if(!released) return 0;
+  if(rr >= Rrel) return 0;
+  return Math.min(0.99999, Math.sqrt(Math.max(0, (1/rr - 1/Rrel) / (1 - 1/Rrel))));
+}
+function dtdtau(rr){
+  const f = 1 - 1/Math.max(rr, 1.0000001);
+  const b = currentBeta(Math.max(rr, 1.0000001));
+  if(f <= 1e-9 || b >= 0.99999) return 1e9;
+  return 1 / (Math.sqrt(1 - b*b) * Math.sqrt(f));
+}
+function stepPhysics(dsub){
+  const rPrev = r;
+  if(mode === "fall"){
+    tau += dsub; r = rOfTau(tau);
+    tcoord = FC0 - FC(Math.max(r, 1 + 1e-12));      // eksak, tanpa galat akumulasi
+    return;
+  }
+  if(!released){
+    tau += dsub;
+    r = 1 + Math.max(HOVER_MIN, (r - 1) * Math.exp(-3.0 * dsub));
+  } else {
+    tau += dsub; tauRel += dsub;
+    const dEta = Math.min(0.05, dsub / ((Math.pow(Rrel, 1.5) / 2) * (1 + Math.cos(eta)) + 1e-9));
+    eta = Math.min(eta + dEta, Math.PI - 1e-4);
+    r = (Rrel / 2) * (1 + Math.cos(eta));
+  }
+  // integrasi trapesium untuk waktu koordinat
+  tcoord += dsub * 0.5 * (Math.min(1e6, dtdtau(rPrev)) + Math.min(1e6, dtdtau(r)));
+}
+
+function restart(){
+  r0 = parseFloat(document.getElementById("startR").value);
+  mode = document.getElementById("mode").value;
+  released = false; Rrel = 0; eta = 0; tauRel = 0; tauSingRel = 0;
+  tauSing = Math.pow(r0, 1.5) / 1.5;
+  FC0 = FC(r0);
+  tau = 0; tcoord = 0; r = r0; fade = 1; state = "falling"; brinkT = 0;
+  beatYou = 0; beatSky = 0;
+  document.getElementById("overlay").classList.remove("show");
+  const drop = document.getElementById("btnDrop");
+  drop.style.display = mode === "hover" ? "" : "none";
+  drop.disabled = false;
+  const hint = document.getElementById("hint");
+  hint.textContent = mode === "hover"
+    ? "\uD83D\uDE80 Mesin roket menurunkanmu pelan-pelan lalu menahan di 1,001 r\u209b \u00b7 kamu diam (0% c) jadi tanpa Doppler: seluruh langit ngebut seragam \u2014 dilatasi gravitasi murni \u00b7 langit menciut jadi lingkaran di atasmu \u00b7 tekan Lepaskan roket buat jatuh bebas"
+    : "\uD83D\uDD2D Bandingkan kedipan bintang di tepi bayangan vs di belakangmu";
+  hint.style.opacity = "1";
+}
+
+// ---------- Kamera ----------
+let yaw = 0, pitch = -0.85, pitchTarget = null;
+let dragging = false, lastX = 0, lastY = 0, hasDragged = false;
+canvas.addEventListener("pointerdown", e => {
+  dragging = true; pitchTarget = null; lastX = e.clientX; lastY = e.clientY;
+  canvas.classList.add("dragging");
+  canvas.setPointerCapture(e.pointerId);
+});
+canvas.addEventListener("pointermove", e => {
+  if(!dragging) return;
+  const dx = e.clientX - lastX, dy = e.clientY - lastY;
+  lastX = e.clientX; lastY = e.clientY;
+  yaw += dx * 0.0042;
+  pitch = Math.max(-1.55, Math.min(1.55, pitch - dy * 0.0042));
+  if(Math.abs(dx) + Math.abs(dy) > 2 && !hasDragged){
+    hasDragged = true;
+    document.getElementById("hint").style.opacity = "0";
+  }
+});
+const endDrag = () => { dragging = false; canvas.classList.remove("dragging"); };
+canvas.addEventListener("pointerup", endDrag);
+canvas.addEventListener("pointercancel", endDrag);
+
+// ---------- UI ----------
+const $ = id => document.getElementById(id);
+function setSpeed(v){
+  speed = v;
+  $("speed").value = Math.log10(v);
+  $("speedVal").textContent = "\u00d7" + v.toLocaleString("id-ID", {maximumFractionDigits: v < 10 ? 1 : 0});
+}
+$("btnPause").onclick = () => { paused = !paused; $("btnPause").textContent = paused ? "\u25B6 Lanjut" : "\u23F8 Jeda"; };
+$("btnRestart").onclick = restart;
+$("ovBtn").onclick = restart;
+$("btnLook").onclick = () => {
+  pitchTarget = (pitch < 0) ? 1.45 : -1.45;
+  $("hint").style.opacity = "0";
+};
+$("speed").oninput = e => {
+  speed = Math.pow(10, parseFloat(e.target.value));
+  $("speedVal").textContent = "\u00d7" + speed.toLocaleString("id-ID", {maximumFractionDigits: speed < 10 ? 1 : 0});
+};
+$("startR").oninput = e => { $("startRVal").textContent = e.target.value + " r\u209b"; };
+$("quality").onchange = e => { quality = QUAL[e.target.value]; resize(); };
+$("mode").onchange = e => { setSpeed(e.target.value === "hover" ? 4 : 30); restart(); };
+$("btnDrop").onclick = () => {
+  if(mode !== "hover" || released || r <= 1) return;
+  released = true; Rrel = r; eta = 0; tauRel = 0;
+  tauSingRel = (Math.pow(Rrel, 1.5) / 2) * Math.PI;
+  $("btnDrop").disabled = true;
+  $("hint").textContent = "\uD83D\uDD73\uFE0F Jatuh bebas dari diam \u2014 tidak ada jalan kembali";
+  $("hint").style.opacity = "1";
+  setTimeout(() => { $("hint").style.opacity = "0"; }, 3000);
+};
+$("btnInfo").onclick = () => $("infoPanel").classList.toggle("show");
+$("closeInfo").onclick = () => $("infoPanel").classList.remove("show");
+
+function fmtSec(s){
+  if(!isFinite(s)) return "\u221e";
+  if(s < 90) return s.toLocaleString("id-ID", {maximumFractionDigits:1}) + " dtk";
+  const m = Math.floor(s / 60), sec = Math.round(s % 60);
+  if(m < 90) return m + " mnt " + sec + " dtk";
+  return Math.floor(m/60) + " jam " + (m%60) + " mnt";
+}
+function fmtX(v){
+  return "\u00d7" + v.toLocaleString("id-ID", {maximumFractionDigits: v < 10 ? 2 : 0});
+}
+
+// ---------- HUD ----------
+let gView = 1, inShadow = false, beatYou = 0, beatSky = 0;
+function updateHUD(){
+  const rr = Math.max(r, 1.0000001);
+  $("stR").textContent = r > 1
+    ? r.toLocaleString("id-ID",{minimumFractionDigits:2, maximumFractionDigits:2}) + " r\u209b"
+    : (state === "end" ? "0 (singularitas)" : "< 1 r\u209b");
+  const bet = currentBeta(rr);
+  $("stV").textContent = (Math.min(1, bet)*100).toLocaleString("id-ID",{maximumFractionDigits:1}) + "% c";
+  const f = r > 1.0005 ? 1 - 1/rr : 0;
+  const gam = bet < 0.99999 ? 1/Math.sqrt(1 - bet*bet) : Infinity;
+  const dil = (f > 0 && isFinite(gam)) ? gam/Math.sqrt(f) : Infinity;
+  const eD = $("stD");
+  eD.textContent = isFinite(dil) ? fmtX(dil) : "\u221e";
+  eD.className = "v" + (dil > 10 ? " danger" : dil > 2 ? " warn" : "");
+
+  // f di atas sengaja dibulatkan ke 0 supaya dt/dtau tampil tak hingga; laju langit
+  // harus memakai nilai asli, kalau tidak justru mati (x1) tepat di puncak dramanya.
+  const fA = 1 - 1/rr;
+  if(fA > 0 && isFinite(gam)){
+    const A = gam * Math.sqrt(fA);
+    // arah pandang: komponen radial (+1 = menjauh dari lubang)
+    const drv = Math.sin(pitch);
+    gView = 1 / (A * Math.max(1e-4, 1 + bet * drv));
+    // tepi bayangan lubang hitam di frame pengamat (setelah aberasi)
+    const s2 = Math.min(1, 6.75 * (1 - 1/rr) / (rr*rr));
+    const cosS = Math.sqrt(Math.max(0, 1 - s2)) * (rr < 1.5 ? -1 : 1);
+    const cRim = (cosS + bet) / (1 + bet * cosS);
+    inShadow = (-drv) > cRim;
+    const gRim  = 1 / (A * Math.max(1e-4, 1 - bet * cRim));
+    const gBack = 1 / (A * (1 + bet));
+    if(inShadow) gView = gRim;   // di dalam bayangan tak ada cahaya: pakai tepi bayangan
+    $("stG").textContent = fmtX(gBack) + " \u2026 " + fmtX(gRim);
+    // Sudut paruh bayangan setelah aberasi = acos(cRim); porsi langit = (1-cos)/2.
+    // Ini yang bikin langit menciut jadi lingkaran kecil saat melayang dekat horizon.
+    const shHalf = Math.acos(Math.max(-1, Math.min(1, cRim)));
+    const shFrac = (1 - Math.cos(shHalf)) / 2;
+    const visDeg = 360 - shHalf * 360 / Math.PI;
+    const eSh = $("stSh");
+    eSh.textContent = (shFrac*100).toLocaleString("id-ID",{maximumFractionDigits: (shFrac < 0.1 || shFrac > 0.99) ? 1 : 0}) + "%"
+      + (shFrac > 0.5 ? " \u00b7 sisa \u2300" + visDeg.toLocaleString("id-ID",{maximumFractionDigits:0}) + "\u00b0" : "");
+    eSh.className = "v" + (shFrac > 0.5 ? " warn" : "");
+    const eG = $("stGv");
+    eG.textContent = fmtX(gView) + (inShadow ? " \u00b7 di tepi bayangan" : "");
+    eG.className = "v" + (gView > 1.6 ? " up" : gView < 0.8 ? " warn" : "");
+  } else {
+    gView = 1;
+    $("stG").textContent = "\u00d70,50 \u2026 \u00d73,87";
+    $("stGv").textContent = "\u2014";
+    $("stSh").textContent = "\u2014";
+  }
+  $("stTau").textContent = fmtSec(tau * RS_SEC);
+  $("stT").textContent = state === "falling" && r > 1.0002 ? fmtSec(tcoord * RS_SEC) : "\u221e";
+  $("dilfill").style.width = Math.min(100, (isFinite(dil) ? (1 - 1/dil) : 1) * 100) + "%";
+
+  const pulse = p => { const s = 0.5 + 0.5*Math.cos(2*Math.PI*p); const f2 = Math.pow(s, 6); return 0.14 + 0.86*f2; };
+  const dY = $("dotYou"), dS = $("dotSky");
+  const oY = pulse(beatYou), oS = pulse(beatSky);
+  dY.style.opacity = oY; dY.style.transform = "scale(" + (0.8 + 0.5*oY) + ")";
+  dS.style.opacity = oS; dS.style.transform = "scale(" + (0.8 + 0.5*oS) + ")";
+}
+
+// ---------- Overlay ----------
+function showCrossed(){
+  $("ovIcon").textContent = "\uD83D\uDD73\uFE0F";
+  $("ovTitle").textContent = "Kamu melewati horizon peristiwa";
+  $("ovBody").innerHTML = "Bagi pengamat jauh, bayanganmu makin merah, makin redup, lalu <b>membeku selamanya</b> di horizon \u2014 jam mereka menunjukkan <span class='num'>\u221e</span>. Tapi jam-mu sendiri terus berdetak, dan tidak ada jalan kembali: semua arah kini menuju pusat.";
+  $("overlay").classList.add("show");
+}
+function showEnd(){
+  $("ovIcon").textContent = "\u2728";
+  $("ovTitle").textContent = "Singularitas tercapai";
+  $("ovBody").innerHTML = "Kelengkungan ruang-waktu menjadi tak hingga dan fisika yang kita kenal berhenti berlaku. Total perjalananmu: <span class='num'>" + fmtSec(tau * RS_SEC) + "</span> menurut jam-mu sendiri.";
+  $("ovCount").textContent = "";
+}
+
+// ---------- Loop ----------
+let lastT = performance.now();
+function frame(now){
+  const dt = Math.min(0.1, (now - lastT) / 1000);
+  lastT = now;
+
+  if(pitchTarget !== null){
+    pitch += (pitchTarget - pitch) * Math.min(1, dt * 3.5);
+    if(Math.abs(pitchTarget - pitch) < 0.003){ pitch = pitchTarget; pitchTarget = null; }
+  }
+
+  if(!paused && state !== "end"){
+    // Sinematik: melambat otomatis mendekati & setelah horizon agar fase dilatasi ekstrem terasa
+    let effSpeed = speed;
+    if(mode === "fall" || released){
+      effSpeed = state === "crossed" ? Math.min(speed, 4) : Math.min(speed, 3 + (r - 1) * 60);
+    }
+    if(state === "brink"){
+      // JEDA SINEMATIK: tertahan tepat di ambang horizon selama BRINK_HOLD detik.
+      // Posisi dibekukan, tapi jam terus berjalan -> bintang tetap berdetak dan kamu
+      // masih bisa memutar pandangan menikmati detik terakhir sebelum melintas.
+      brinkT += dt;
+      // Jam-mu praktis berhenti (dtau/dt -> 0 di ambang) sementara jam alam semesta
+      // melesat -- itu justru gambaran fisis dari menahan diri tepat di luar horizon.
+      // tau sengaja tidak dimajukan: kalau dimajukan, sisa waktu menuju singularitas
+      // (cuma ~28 dtk) habis dan simulasi malah lompat ke akhir.
+      tcoord += dt * BRINK_SKY;
+      const sisa = Math.max(0, BRINK_HOLD - brinkT);
+      const hEl = $("hint");
+      hEl.textContent = "\u23F8 Ambang horizon \u00b7 " +
+        sisa.toLocaleString("id-ID", {minimumFractionDigits:1, maximumFractionDigits:1}) +
+        " dtk \u00b7 langit masih berdetak, geser buat lihat sekeliling";
+      hEl.style.opacity = "1";
+      if(brinkT >= BRINK_HOLD){ state = "crossed"; showCrossed(); hEl.style.opacity = "0"; }
+    } else {
+      const dtau = dt * effSpeed / RS_SEC;
+      for(let i = 0; i < 12; i++) stepPhysics(dtau / 12);
+      if(state === "falling" && r <= BRINK_R){ state = "brink"; brinkT = 0; r = BRINK_R; }
+    }
+    if(state === "crossed"){
+      fade = Math.max(0, fade - dt / 1.5);
+      const remain = ((mode === "hover" && released) ? (tauSingRel - tauRel) : (tauSing - tau)) * RS_SEC;
+      if(remain > 0){
+        $("ovCount").innerHTML = "Singularitas dalam <span class='num'>" + fmtSec(remain) + "</span> menurut jam-mu.";
+      } else { state = "end"; showEnd(); }
+    }
+    // metronom: titik putih 1 Hz (jam-mu), titik biru x gView (jam bintang yang terlihat)
+    beatYou += dt;
+    beatSky += dt * Math.min(14, Math.max(0.03, gView));
+  }
+
+  if(gl && prog){
+    gl.uniform2f(uni.uRes, canvas.width, canvas.height);
+    const rrU = Math.max(r, 1.0005);
+    const betU = currentBeta(rrU);
+    const AU = Math.sqrt((1 - 1/rrU) / Math.max(1e-9, 1 - betU*betU));
+    gl.uniform1f(uni.uCamR, rrU);
+    gl.uniform1f(uni.uBeta, betU);
+    gl.uniform1f(uni.uExpo, Math.min(1, Math.pow(AU, 1.8)));
+    gl.uniform1f(uni.uYaw, yaw);
+    gl.uniform1f(uni.uPitch, pitch);
+    gl.uniform1f(uni.uTC, tcoord - Math.floor(tcoord / TWRAP) * TWRAP);
+    gl.uniform1f(uni.uFade, fade);
+    gl.uniform1i(uni.uMaxSteps, quality.steps);
+    gl.uniform1f(uni.uDetail, quality.detail ? 1.0 : 0.0);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+  }
+  updateHUD();
+  requestAnimationFrame(frame);
+}
+FC0 = FC(r0);
+resize();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
